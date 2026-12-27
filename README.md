@@ -12,3 +12,7 @@ Choices made where the rules didn't say:
 - After snapping another player's card you give them one of yours (`GIVE_CARD_AFTER_SNAP`).
 - Snapped queens and jacks use their power too.
 - Ties share the win. The deck is reshuffled from the discards when empty.
+
+Press Enter to end your turn. Snapping stays open until the next card is picked up.
+
+Calling Dutch without the lowest hand (ties are safe) adds one penalty card to your score.

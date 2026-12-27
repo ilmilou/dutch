@@ -23,11 +23,6 @@ for s,sym in zip("SHDC","♠♥♦♣"):
             d.text((128,150),r,col,font(90),anchor="mm"); d.text((128,230),sym,col,font(60),anchor="mm")
         else: d.text((128,180),sym,col,font(140),anchor="mm")
         save(r+s,im)
-im=Image.new("RGB",(256,360),"#f4f4f4"); d=ImageDraw.Draw(im)
-d.rounded_rectangle((12,12,243,347),16,fill="#17427c")
-for x in range(-360,260,22):
-    d.line((x,0,x+360,360),fill="#2c66b0",width=3); d.line((x+360,0,x,360),fill="#2c66b0",width=3)
-d.rounded_rectangle((12,12,243,347),16,outline="#f4f4f4",width=8)
-d.ellipse((58,140,198,220),fill="#f4f4f4"); d.text((128,180),"Dutch","#17427c",font(40),anchor="mm")
+im=Image.open("card_back.png")   # swap this file to change the card back
 save("back",im)
 open("textures.js","w").write("const TEXTURES="+json.dumps(out)+";")
