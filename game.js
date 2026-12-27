@@ -143,11 +143,24 @@ function sync() {
 const say = t => $('msg').textContent = t;
 const log = t => $('log').insertAdjacentHTML('afterbegin', `<div>${t}</div>`);
 const ray = new THREE.Raycaster();
+// Click an empty space in your row: the next card to its right slides into it.
+// With no card to the right, the row shifts along and the space moves to the left end.
+function shiftGap() {
+  const hand = P[0]?.hand, at = new THREE.Vector3();
+  if (!hand || !ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), at)) return;
+  const len = Math.max(4, hand.length), gap = Math.min(1.3, 3.9 / (len - 1));
+  const i = Math.round(at.x / gap + (len - 1) / 2);
+  if (Math.abs(at.z - SEAT_AT[sides()]) > CARD_SIZE * .75 || i < 0 || i >= len || hand[i] !== null) return;
+  const j = hand.findIndex((c, k) => k > i && c);
+  if (j < 0) hand.unshift(hand.pop());
+  else [hand[i], hand[j]] = [hand[j], hand[i]];
+  sync();
+}
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (!waiting && !armed) return;
   ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - (e.clientY - TOP) / viewH() * 2 }, camera);
   const hit = ray.intersectObjects(scene.children).find(h => h.object.userData.card);
-  if (!hit) return;
+  if (!hit) return shiftGap();
+  if (!waiting && !armed) return;
   const c = hit.object.userData.card;
   if (armed) { if (owner(c) >= 0) humanSnap(c); return; }
   if (waiting.ok(c)) { const r = waiting.resolve; waiting = null; r(c); }

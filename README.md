@@ -18,3 +18,5 @@ Space snaps, P pauses, and your turn ends by itself. Press Call Dutch before you
 Calling Dutch without the lowest hand (ties are safe) adds one penalty card to your score.
 
 Card faces: Byron Knoll’s public-domain Vector Playing Cards, SVGs from github.com/notpeter/Vector-Playing-Cards.
+
+Click an empty space in your row to move the gap and rearrange your cards.
