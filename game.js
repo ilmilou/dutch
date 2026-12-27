@@ -20,7 +20,7 @@ let paused = false, wantDutch = false;
 const sleep = async ms => {
   for (let t = 0; t < ms || paused;) { await new Promise(r => setTimeout(r, 50)); if (!paused) t += 50; }
 };
-const CARD_SIZE = 1.3;    // make the cards bigger or smaller
+const CARD_SIZE = 1.2;    // make the cards bigger or smaller
 function togglePause() { paused = !paused; $('paused').hidden = !paused; }
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && !e.repeat) togglePause();
@@ -45,22 +45,40 @@ const camera = new THREE.PerspectiveCamera(45, 1, 1, 100);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.shadowMap.enabled = true;
 document.body.prepend(renderer.domElement);
-function resize() {
+// Table: a regular shape with one side per player. SEAT_AT is how far out each row of cards sits.
+const SEAT_AT = { 3: 3.1, 4: 4.6, 5: 5, 6: 5.5 };
+const sides = () => P.length || 4;
+const corners = (n, apothem) => Array.from({ length: n }, (_, k) => {
+  const a = Math.PI / n + k * Math.PI * 2 / n, r = apothem / Math.cos(Math.PI / n);
+  return new THREE.Vector3(Math.sin(a) * r, 0, Math.cos(a) * r);
+});
+function resize() {   // back the camera off just far enough to see the whole table
   renderer.setSize(innerWidth, viewH());
   renderer.domElement.style.marginTop = TOP + 'px';
-  camera.aspect = innerWidth / viewH();
-  const d = .9 * Math.max(1, 1.5 / camera.aspect);
-  camera.position.set(0, 15 * d, 11 * d); camera.lookAt(0, 0, .6); camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / viewH(); camera.updateProjectionMatrix();
+  const rim = corners(sides(), SEAT_AT[sides()] + 1.85);
+  const mid = (Math.min(...rim.map(v => v.z)) + Math.max(...rim.map(v => v.z))) / 2;
+  for (let d = 10; d < 90; d += .25) {
+    camera.position.set(0, d * .82, mid + d * .57); camera.lookAt(0, 0, mid); camera.updateMatrixWorld();
+    if (rim.every(v => { const q = v.clone().project(camera); return Math.abs(q.x) < .99 && Math.abs(q.y) < .99; })) break;
+  }
 }
 addEventListener('resize', resize); resize();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x333322, .85));
 const sun = new THREE.DirectionalLight(0xffffff, .35);
 sun.position.set(-5, 12, 4); sun.castShadow = true; scene.add(sun);
-function disc(r, h, y, color) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 72), new THREE.MeshLambertMaterial({ color }));
-  m.scale.x = 1.35; m.position.y = y; m.receiveShadow = true; scene.add(m);
+let table = [];
+function buildTable() {
+  table.forEach(m => scene.remove(m));
+  const n = sides(), apothem = SEAT_AT[n] + 1.4;
+  table = [[apothem + .45, -.42, 0x6b3f1f], [apothem, -.35, 0x1d7a46]].map(([a, y, color]) => {
+    const r = a / Math.cos(Math.PI / n);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .5, n, 1, false, Math.PI / n), new THREE.MeshLambertMaterial({ color }));
+    m.position.y = y; m.receiveShadow = true; scene.add(m); return m;
+  });
+  resize();
 }
-disc(7.6, .5, -.42, 0x6b3f1f); disc(7, .5, -.35, 0x1d7a46);
+buildTable();
 
 const loader = new THREE.TextureLoader(), mats = {};
 const mat = n => mats[n] || (mats[n] = new THREE.MeshBasicMaterial({ map: texture(n) }));
@@ -78,22 +96,25 @@ function makeCard(r, s, i) {
 }
 
 const seatAngle = p => p * Math.PI * 2 / P.length;
-function spot(p, col, row) {   // table position for a seat; row 1 is nearest its owner
-  const a = seatAngle(p), x = (col - .5) * 1.45, z = (row - .5) * 2;
-  return [Math.sin(a) * 6.3 + Math.cos(a) * x + Math.sin(a) * z, Math.cos(a) * 4.5 - Math.sin(a) * x + Math.cos(a) * z, a];
+// A point at a seat: `side` runs along the player's edge, `out` moves away from the centre.
+function spot(p, side, out) {
+  const a = seatAngle(p), r = SEAT_AT[sides()] + out;
+  return [Math.sin(a) * r + Math.cos(a) * side, Math.cos(a) * r - Math.sin(a) * side, a];
 }
 function place(c, x, y, z, a, up) {
   c.to = { p: new THREE.Vector3(x, y, z), ry: a, rx: up ? -Math.PI / 2 : Math.PI / 2 };
 }
 function sync() {
-  deck.forEach((c, i) => place(c, -.9, i * .022, 0, 0, false));
-  discard.forEach((c, i) => place(c, .9, i * .022, 0, 0, true));
+  deck.forEach((c, i) => place(c, -.75, i * .022, 0, 0, false));
+  discard.forEach((c, i) => place(c, .75, i * .022, 0, 0, true));
   P.forEach((pl, p) => pl.hand.forEach((c, i) => {
     if (!c) return;
-    const [x, z, a] = spot(p, Math.floor(i / 2), i % 2);
-    place(c, x, lifted.has(c.id) ? .8 : .02, z, a, shown.has(c.id));
+    // one row; extra penalty cards squeeze up and overlap so it never gets wider
+    const len = Math.max(4, pl.hand.length), gap = Math.min(1.3, 3.9 / (len - 1));
+    const [x, z, a] = spot(p, (i - (len - 1) / 2) * gap, 0);
+    place(c, x, lifted.has(c.id) ? .8 : .02 + i * .022, z, a, shown.has(c.id));
   }));
-  if (drawn) { const [x, z, a] = spot(turn, .5, -.9); place(drawn, x, 1.2, z, a, !P[turn].bot); }
+  if (drawn) { const [x, z, a] = spot(turn, 0, -1.9); place(drawn, x, 1.2, z, a, !P[turn].bot); }
   $('info').textContent = `Cards in deck: ${deck.length}`;
   $('banner').textContent = caller === null ? '' : `${P[caller].name} called DUTCH! Last turns`;
 }
@@ -110,7 +131,7 @@ function sync() {
     c.mesh.rotation.y = c.to.ry;
   }
   P.forEach((pl, p) => {
-    const [x, z] = spot(p, .5, p ? 1.7 : -.9), v = new THREE.Vector3(x, 0, z).project(camera);
+    const [x, z] = spot(p, 0, p ? 1.15 : -1.35), v = new THREE.Vector3(x, 0, z).project(camera);
     pl.tag.style.left = (v.x + 1) / 2 * innerWidth + 'px';
     pl.tag.style.top = TOP + (1 - v.y) / 2 * viewH() + 'px';
     pl.tag.classList.toggle('on', p === turn);
@@ -332,6 +353,7 @@ async function play(bots) {
     P.push({ name: b ? b.name : 'You', bot: !!b, level: b?.level, lvl: b && LEVELS[b.level], hand: [], known: new Set(), tag });
     tag.textContent = b ? `${b.name} (${b.level.toLowerCase()})` : 'You';
   }
+  buildTable();
   for (let k = 0; k < 4; k++) for (const pl of P) { pl.hand.push(deck.pop()); sync(); await sleep(70); }
   P.slice(1).forEach(pl => { pl.known.add(pl.hand[1].id).add(pl.hand[3].id); });
   await memorise();
