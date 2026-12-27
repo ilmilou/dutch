@@ -23,6 +23,7 @@ const sleep = async ms => {
 const CARD_SIZE = 1.2;    // make the cards bigger or smaller
 function togglePause() { paused = !paused; $('paused').hidden = !paused; }
 addEventListener('keydown', e => {
+  if ($('rules').open) { e.stopImmediatePropagation(); return; }
   if (e.code === 'KeyP' && !e.repeat) togglePause();
   else if (paused) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
@@ -35,6 +36,20 @@ const value = c => c.r === 'A' ? 1 : c.r === 'J' ? 11 : c.r === 'Q' ? 12 : c.r =
 
 let P = [], deck = [], discard = [], drawn = null, turn = 0, caller = null;
 let waiting = null;
+let resumeAfterRules = false;
+$('rules-button').onclick = () => {
+  resumeAfterRules = P.length > 0 && !paused;
+  if (resumeAfterRules) togglePause();
+  $('rules').showModal();
+};
+$('rules-close').onclick = () => $('rules').close();
+$('rules').addEventListener('close', () => {
+  if (resumeAfterRules && paused) togglePause();
+  resumeAfterRules = false;
+});
+$('rules').addEventListener('click', e => {
+  if (e.target === $('rules')) $('rules').close();
+});
 const TOP = 45, BOTTOM = 90;   // space kept for the header and your prompt bar
 const viewH = () => innerHeight - TOP - BOTTOM;
 const lifted = new Set(), shown = new Set();
@@ -105,8 +120,8 @@ function place(c, x, y, z, a, up) {
   c.to = { p: new THREE.Vector3(x, y, z), ry: a, rx: up ? -Math.PI / 2 : Math.PI / 2 };
 }
 function sync() {
-  deck.forEach((c, i) => place(c, -.75, i * .022, 0, 0, false));
-  discard.forEach((c, i) => place(c, .75, i * .022, 0, 0, true));
+  deck.forEach((c, i) => place(c, -.75, i * .022 + (lifted.has(c.id) ? .8 : 0), 0, 0, shown.has(c.id)));
+  discard.forEach((c, i) => place(c, .75, i * .022 + (lifted.has(c.id) ? .8 : 0), 0, 0, true));
   P.forEach((pl, p) => pl.hand.forEach((c, i) => {
     if (!c) return;
     // one row; extra penalty cards squeeze up and overlap so it never gets wider
@@ -198,7 +213,17 @@ async function memorise() {
   const mine = c => owner(c) === 0, seen = [];
   const show = c => { seen.push(c); shown.add(c.id); lifted.add(c.id); P[0].known.add(c.id); sync(); };
   const hide = () => { seen.forEach(c => { shown.delete(c.id); lifted.delete(c.id); }); $('timer').textContent = ''; sync(); };
-  const countdown = async () => { for (let t = 3; t > 0; t--) { $('timer').textContent = t; await sleep(1000); } };
+  const countdown = async () => {
+    let remaining = 3000, last = Date.now();
+    while (remaining > 0) {
+      const now = Date.now();
+      if (!paused) remaining -= now - last;
+      last = now;
+      const display = Math.max(0, Math.floor(remaining));
+      $('timer').textContent = `${Math.floor(display / 1000)}s ${String(display % 1000).padStart(3, '0')}ms`;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
   const first = await pick('Click your first card to memorise', mine);
   show(first);
   let second = null;
@@ -229,38 +254,53 @@ async function peek(p, c) {
   lifted.delete(c.id); shown.delete(c.id); sync();
 }
 function swapCards(a, b) {
-  const pa = owner(a), pb = owner(b), i = P[pa].hand.indexOf(a), j = P[pb].hand.indexOf(b);
-  P[pa].hand[i] = b; P[pb].hand[j] = a; sync();
+  const pa = owner(a), i = P[pa].hand.indexOf(a), pb = owner(b);
+  if (pb >= 0) {
+    const j = P[pb].hand.indexOf(b);
+    P[pa].hand[i] = b; P[pb].hand[j] = a;
+  } else if (b === deck[deck.length - 1]) {
+    P[pa].hand[i] = b; deck[deck.length - 1] = a;
+  }
+  sync();
 }
 async function power(p, c) {
   const me = P[p];
-  if (c.r === 'Q' && cards(p).length) {
-    const t = me.bot ? cards(p).find(k => !me.known.has(k.id)) || rand(cards(p))
-      : await pick('Queen: click one of your cards to peek', k => owner(k) === p);
+  if (c.r === 'Q') {
+    const options = [...P.flatMap((_, i) => cards(i)), deck[deck.length - 1], discard[discard.length - 1]].filter(Boolean);
+    const t = me.bot ? rand(options.filter(k => !me.known.has(k.id))) || rand(options)
+      : await pick('Queen: click any card on the table to peek', k => options.includes(k));
     log(`${me.name} peeks with a queen`); await peek(p, t);
   }
   if (c.r === 'J') {
-    const all = P.flatMap((_, i) => cards(i));
+    const hands = P.flatMap((_, i) => cards(i));
+    const otherHands = (k, from) => owner(k) >= 0 && owner(k) !== owner(from);
+    if (!hands.length || (!deck.length && new Set(hands.map(owner)).size < 2)) return;
     let a, b;
     if (me.bot) {
-      if (all.length < 2 || new Set(all.map(owner)).size < 2) return;
-      const others = all.filter(k => owner(k) !== p);
-      if (me.level !== 'Easy') {   // trade its worst card for a good one it has seen
+      const others = hands.filter(k => owner(k) !== p);
+      if (me.level !== 'Easy') {
         a = cards(p).sort((x, y) => est(me, y) - est(me, x))[0];
         b = a && others.filter(k => me.known.has(k.id) && value(k) < est(me, a)).sort((x, y) => value(x) - value(y))[0];
+        const top = deck[deck.length - 1];
+        if (!b && a && top && me.known.has(top.id) && value(top) < est(me, a)) b = top;
       }
-      if (!b) {   // Easy swaps at random; Hard would rather scramble two opponents
-        const pool = me.level === 'Hard' && new Set(others.map(owner)).size > 1 ? others : all;
-        a = rand(pool); b = rand(pool.filter(k => owner(k) !== owner(a)));
+      if (!b) {
+        const pool = me.level === 'Hard' && new Set(others.map(owner)).size > 1 ? others : hands;
+        a = rand(pool);
+        const choices = hands.filter(k => otherHands(k, a));
+        if (deck.length) choices.push(deck[deck.length - 1]);
+        b = rand(choices);
       }
     } else {
-      if (all.length < 2 || new Set(all.map(owner)).size < 2) return;
-      a = await pick('Jack: click the first card to swap', k => owner(k) >= 0);
+      a = await pick('Jack: click any hand card to swap', k => owner(k) >= 0);
       lifted.add(a.id); sync();
-      b = await pick('Now click a card belonging to another player', k => owner(k) >= 0 && owner(k) !== owner(a));
+      b = await pick('Now click another player’s card or the top of the unseen pile',
+        k => otherHands(k, a) || k === deck[deck.length - 1]);
     }
+    if (!a || !b) return;
     lifted.add(a.id).add(b.id); sync(); await sleep(1600);
-    log(`${me.name} swaps cards between ${P[owner(a)].name} and ${P[owner(b)].name}`);
+    const ownerName = k => owner(k) >= 0 ? P[owner(k)].name : 'the unseen pile';
+    log(`${me.name} swaps cards between ${ownerName(a)} and ${ownerName(b)}`);
     swapCards(a, b); await sleep(1100); lifted.clear(); sync();
   }
 }

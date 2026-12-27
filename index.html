@@ -1,6 +1,45 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dutch</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"></head><body>
-<header class="bar"><b>Dutch</b><span id="info"></span><button id="pause">Pause (P)</button><button onclick="location.reload()">Main menu</button></header>
+<header class="bar"><b>Dutch</b><span id="info"></span><button id="rules-button" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="pause">Pause (P)</button><button onclick="location.reload()">Main menu</button></header>
+<dialog id="rules" class="panel" aria-labelledby="rules-title">
+  <div class="rules-header"><h1 id="rules-title">Dutch Rules</h1><button id="rules-close" type="button">Close</button></div>
+  <div class="rules-content">
+    <section id="rules-start">
+      <h2>Starting</h2>
+      <ul>
+        <li>Choose 2–5 bots, then deal four face-down cards to each player.</li>
+        <li>You get a brief timed look at two of your own cards. Try to remember them; everyone else’s cards stay hidden.</li>
+        <li>One card starts the face-up discard pile. The remaining face-down cards make the draw pile.</li>
+      </ul>
+    </section>
+    <section id="rules-middle">
+      <h2>Middle of the game</h2>
+      <ul>
+        <li>On your turn, take the top card from either the face-down draw pile or the face-up discard pile.</li>
+        <li>If you take the discard, you must swap it with a card in your hand. If you draw from the deck, swap it into your hand or discard it.</li>
+        <li>If the draw pile runs out, the discards are shuffled to make a new draw pile, leaving the top discard in place.</li>
+      </ul>
+    </section>
+    <section id="rules-playing">
+      <h2>Playing</h2>
+      <ul>
+        <li><b>Queens:</b> peek at any card in any hand, or the top card of either pile.</li>
+        <li><b>Jacks:</b> choose a card in any hand, then swap it with a card in another player’s hand or the top card of the draw pile.</li>
+        <li><b>Snap:</b> after a card is discarded, Snap stays available until the next card is picked up. Press Space or the Snap button, then click a hand card. If its rank matches the top discard, it leaves that hand and goes to the discard pile. If you snap another player’s card, give them one of yours. Queens and Jacks still use their powers when snapped.</li>
+        <li>A wrong snap makes you draw one penalty card if you snapped your own card, or two if you snapped someone else’s.</li>
+        <li>Click an empty space in your row to rearrange your cards. Press P to pause.</li>
+      </ul>
+    </section>
+    <section id="rules-end">
+      <h2>End of the game</h2>
+      <ul>
+        <li>Call Dutch on your turn to give every other player one final turn.</li>
+        <li>Everyone reveals their hand and adds up its points: Ace = 1, number cards = face value, Jack = 11, Queen = 12, black King = 13, red King = 0.</li>
+        <li>The lowest score wins; ties share the win. If the caller is not tied for the lowest score, they take a penalty card and add its value to their score.</li>
+      </ul>
+    </section>
+  </div>
+</dialog>
 <div id="labels"></div>
 <aside class="panel" id="log"></aside>
 <footer class="panel"><b id="who"></b><p id="msg"></p><div id="btns"></div><button id="dutch" class="red" hidden>Call Dutch</button></footer>

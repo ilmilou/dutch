@@ -13,6 +13,17 @@ button:disabled{filter:grayscale(1);opacity:.5;cursor:default}
 .red{border-color:#8c1d18;background:linear-gradient(#f58a80,#d9433a 50%,#c5302a 51%,#d6453c)}
 #start{position:fixed;top:12vh;max-height:80vh;overflow:auto;margin:auto;padding:24px 40px;text-align:center;z-index:5}
 h1{margin:0;font:bold 46px Georgia,serif;color:#17427c;text-shadow:0 1px #fff}
+#rules{width:min(760px,92vw);max-height:86vh;overflow:auto;margin:auto;padding:20px 28px}
+#rules::backdrop{background:#000b;backdrop-filter:blur(2px)}
+.rules-header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #9aa2ac;padding-bottom:12px}
+.rules-header h1{font-size:38px}
+.rules-content{text-align:left}
+.rules-content section{padding:10px 0;border-bottom:1px solid #b8bec6}
+.rules-content section:last-child{border-bottom:0}
+.rules-content h2{margin:4px 0;color:#17427c;font: bold 23px Georgia,serif}
+.rules-content ul{margin:8px 0 0;padding-left:22px}
+.rules-content li{margin:6px 0;line-height:1.45}
+.rules-content li::marker{color:#2877b8}
 .tag{position:fixed;transform:translate(-50%,-50%);padding:3px 12px;border-radius:12px;color:#fff;background:#000a;border:1px solid #fff4;white-space:nowrap;pointer-events:none}
 .tag.on{background:linear-gradient(#ffd75e,#e0991a);color:#321}
 .seat{display:flex;gap:10px;align-items:center;margin:6px 0}.seat b{flex:1;text-align:left}.seat select{color:#222;text-shadow:none;background:#fff}

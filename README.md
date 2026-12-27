@@ -11,6 +11,7 @@ Choices made where the rules didn't say:
 - A card drawn from the discard pile must be swapped in.
 - After snapping another player's card you give them one of yours (`GIVE_CARD_AFTER_SNAP`).
 - Snapped queens and jacks use their power too.
+- Queens let you peek at any hand card or the top card of either pile. Jacks let you swap cards between different players, or swap a hand card with the top of the unseen pile.
 - Ties share the win. The deck is reshuffled from the discards when empty.
 
 Space snaps, P pauses, and your turn ends by itself. Press Call Dutch before your last move. Snapping is open until the next card is picked up.
