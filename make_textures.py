@@ -1,28 +1,25 @@
-# Draws the card textures. Edit and re-run (needs Pillow) to reskin.
-from PIL import Image, ImageDraw, ImageFont
-import base64, io, json
-def font(s):
-    for f in ("DejaVuSerif-Bold.ttf","georgiab.ttf","Georgia Bold.ttf"):
-        try: return ImageFont.truetype(f,s)
-        except OSError: pass
-    return ImageFont.load_default(s)
-out={}
-def save(name,im):
-    im.save(f"textures/{name}.png"); b=io.BytesIO(); im.save(b,"PNG")
-    out[name]="data:image/png;base64,"+base64.b64encode(b.getvalue()).decode()
-for s,sym in zip("SHDC","♠♥♦♣"):
-    col="#c0141c" if s in "HD" else "#15171c"
+# Builds textures/ and textures.js. Needs: pip install resvg-py pillow
+# Faces: public-domain "Vector Playing Cards" by Byron Knoll (cards-svg/, SVG copy by notpeter).
+import base64, io, json, os, re, resvg_py
+from PIL import Image, ImageDraw
+out = {}
+def save(name, im):
+    im.save(f"textures/{name}.png", optimize=True)
+    b = io.BytesIO(); im.save(b, "PNG", optimize=True)
+    out[name] = "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+for s in "SHDC":
     for r in "A 2 3 4 5 6 7 8 9 10 J Q K".split():
-        im=Image.new("RGB",(256,360),"#fbf9f3"); d=ImageDraw.Draw(im)
-        d.rounded_rectangle((6,6,249,353),18,outline="#b9b4a5",width=3)
-        corner=Image.new("RGBA",(80,110)); c=ImageDraw.Draw(corner)
-        c.text((40,30),r,col,font(46),anchor="mm"); c.text((40,80),sym,col,font(46),anchor="mm")
-        im.paste(corner,(8,10),corner); im.paste(corner.rotate(180),(168,240),corner.rotate(180))
-        if r in ("J","Q","K"):
-            d.rectangle((66,90,190,270),outline=col,width=5)
-            d.text((128,150),r,col,font(90),anchor="mm"); d.text((128,230),sym,col,font(60),anchor="mm")
-        else: d.text((128,180),sym,col,font(140),anchor="mm")
-        save(r+s,im)
-im=Image.open("card_back.png")   # swap this file to change the card back
-save("back",im)
-open("textures.js","w").write("const TEXTURES="+json.dumps(out)+";")
+        svg = open(f"cards-svg/{r}{s}.svg", encoding="utf-8").read()
+        svg = re.sub(r'((?:width|height)="[\d.]+)pt"', r'\1"', svg)   # resvg rejects pt
+        card = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=svg, width=360)))).convert("RGBA")
+        face = Image.new("RGBA", card.size, "white"); face.alpha_composite(card)
+        save(r + s, face.convert("P", palette=Image.ADAPTIVE))
+# Back: your own card_back.png (portrait, about 512x743) if present, else a plain placeholder.
+if os.path.exists("card_back.png"):
+    back = Image.open("card_back.png")
+else:
+    back = Image.new("RGB", (360, 523), "white")
+    d = ImageDraw.Draw(back)
+    d.rounded_rectangle((16, 16, 343, 506), 18, fill="#17427c", outline="#2c66b0", width=6)
+save("back", back)
+open("textures.js", "w").write("const TEXTURES=" + json.dumps(out) + ";")

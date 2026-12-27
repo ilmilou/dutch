@@ -11,8 +11,25 @@ const LEVELS = {
 };
 const est = (me, c) => me.known.has(c.id) ? value(c) : me.lvl.guess;
 
+// Pace (ms): raise these to slow the game further.
+const BOT_PAUSE = 3500;   // wait before a bot picks up: your time to snap
+const BOT_THINK = 1800;   // how long a bot looks at its drawn card
+
 const $ = id => document.getElementById(id);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+let paused = false, wantDutch = false;
+const sleep = async ms => {
+  for (let t = 0; t < ms || paused;) { await new Promise(r => setTimeout(r, 50)); if (!paused) t += 50; }
+};
+const CARD_SIZE = 1.3;    // make the cards bigger or smaller
+function togglePause() { paused = !paused; $('paused').hidden = !paused; }
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' && !e.repeat) togglePause();
+  else if (paused) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+$('pause').onclick = () => { $('pause').blur(); togglePause(); };
+$('resume').onclick = togglePause;
+function drawDutch() { $('dutch').textContent = wantDutch ? 'Dutch at end of turn ✓' : 'Call Dutch'; }
+$('dutch').onclick = () => { wantDutch = !wantDutch; $('dutch').blur(); drawDutch(); };
 const rand = a => a[Math.floor(Math.random() * a.length)];
 const value = c => c.r === 'A' ? 1 : c.r === 'J' ? 11 : c.r === 'Q' ? 12 : c.r === 'K' ? ('HD'.includes(c.s) ? 0 : 13) : +c.r;
 
@@ -24,7 +41,7 @@ const lifted = new Set(), shown = new Set();
 
 // ---------- 3D scene ----------
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, .1, 100);
+const camera = new THREE.PerspectiveCamera(45, 1, 1, 100);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.shadowMap.enabled = true;
 document.body.prepend(renderer.domElement);
@@ -32,7 +49,7 @@ function resize() {
   renderer.setSize(innerWidth, viewH());
   renderer.domElement.style.marginTop = TOP + 'px';
   camera.aspect = innerWidth / viewH();
-  const d = Math.max(1, 1.5 / camera.aspect);
+  const d = .9 * Math.max(1, 1.5 / camera.aspect);
   camera.position.set(0, 15 * d, 11 * d); camera.lookAt(0, 0, .6); camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -53,38 +70,43 @@ function texture(n) {
   return t;
 }
 const edge = new THREE.MeshLambertMaterial({ color: 0xeeeeee });
-const box = new THREE.BoxGeometry(1, 1.4, .02);
+const box = new THREE.BoxGeometry(1, 1.45, .02);
 function makeCard(r, s, i) {
   const mesh = new THREE.Mesh(box, [edge, edge, edge, edge, mat(r + s), mat('back')]);
-  mesh.rotation.order = 'YXZ'; mesh.rotation.x = Math.PI / 2; mesh.castShadow = true;
+  mesh.rotation.order = 'YXZ'; mesh.rotation.x = Math.PI / 2; mesh.castShadow = true; mesh.scale.set(CARD_SIZE, CARD_SIZE, 1);
   const c = { id: i, r, s, mesh }; mesh.userData.card = c; scene.add(mesh); return c;
 }
 
 const seatAngle = p => p * Math.PI * 2 / P.length;
 function spot(p, col, row) {   // table position for a seat; row 1 is nearest its owner
-  const a = seatAngle(p), x = (col - .5) * 1.15, z = (row - .5) * 1.55;
+  const a = seatAngle(p), x = (col - .5) * 1.45, z = (row - .5) * 2;
   return [Math.sin(a) * 6.3 + Math.cos(a) * x + Math.sin(a) * z, Math.cos(a) * 4.5 - Math.sin(a) * x + Math.cos(a) * z, a];
 }
 function place(c, x, y, z, a, up) {
   c.to = { p: new THREE.Vector3(x, y, z), ry: a, rx: up ? -Math.PI / 2 : Math.PI / 2 };
 }
 function sync() {
-  deck.forEach((c, i) => place(c, -.8, i * .012, 0, 0, false));
-  discard.forEach((c, i) => place(c, .8, i * .012, 0, 0, true));
+  deck.forEach((c, i) => place(c, -.9, i * .022, 0, 0, false));
+  discard.forEach((c, i) => place(c, .9, i * .022, 0, 0, true));
   P.forEach((pl, p) => pl.hand.forEach((c, i) => {
     if (!c) return;
     const [x, z, a] = spot(p, Math.floor(i / 2), i % 2);
     place(c, x, lifted.has(c.id) ? .8 : .02, z, a, shown.has(c.id));
   }));
   if (drawn) { const [x, z, a] = spot(turn, .5, -.9); place(drawn, x, 1.2, z, a, !P[turn].bot); }
-  $('info').textContent = `Cards in deck: ${deck.length}` + (caller === null ? '' : `. ${P[caller].name} called Dutch`);
+  $('info').textContent = `Cards in deck: ${deck.length}`;
+  $('banner').textContent = caller === null ? '' : `${P[caller].name} called DUTCH! Last turns`;
 }
 (function frame() {
   requestAnimationFrame(frame);
   for (const c of [...deck, ...discard, drawn, ...P.flatMap(p => p.hand)]) {
     if (!c || !c.to) continue;
-    c.mesh.position.lerp(c.to.p, .14);
-    c.mesh.rotation.x += (c.to.rx - c.mesh.rotation.x) * .14;
+    if (paused) continue;
+    const at = c.mesh.position, to = c.to.p;
+    const travelling = Math.hypot(to.x - at.x, to.z - at.z) > .25;
+    at.x += (to.x - at.x) * .08; at.z += (to.z - at.z) * .08;
+    at.y += ((travelling ? Math.max(to.y, 1) + .8 : to.y) - at.y) * .2;
+    c.mesh.rotation.x += (c.to.rx - c.mesh.rotation.x) * .08;
     c.mesh.rotation.y = c.to.ry;
   }
   P.forEach((pl, p) => {
@@ -114,7 +136,6 @@ function ask(text, labels) {
   say(text);
   return new Promise(res => labels.forEach(l => {
     const b = document.createElement('button'); b.textContent = l;
-    if (l === 'End turn' || l === 'Continue') { b.dataset.enter = 1; b.textContent = l + ' (Enter)'; }
     b.onclick = () => { $('btns').innerHTML = ''; res(l); };
     $('btns').append(b);
   }));
@@ -131,12 +152,6 @@ $('snap').onclick = () => { $('snap').blur(); toggleSnap(); };
 addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); toggleSnap(); }
   if (e.code === 'Escape' && armed) toggleSnap();
-});
-addEventListener('keydown', e => {
-  const b = $('btns').querySelector('[data-enter]');
-  if (e.key !== 'Enter' || !b) return;
-  e.preventDefault();
-  if (!e.repeat && !snapBusy) b.click();
 });
 // Runs your snap on top of whatever you were doing, then puts that prompt back.
 async function humanSnap(c) {
@@ -176,7 +191,7 @@ function fromDeck() {
 }
 async function peek(p, c) {
   P[p].known.add(c.id); lifted.add(c.id); if (!P[p].bot) shown.add(c.id); sync();
-  await sleep(P[p].bot ? 700 : 2500);
+  await sleep(P[p].bot ? 1500 : 2500);
   lifted.delete(c.id); shown.delete(c.id); sync();
 }
 function swapCards(a, b) {
@@ -210,14 +225,14 @@ async function power(p, c) {
       lifted.add(a.id); sync();
       b = await pick('Now click a card belonging to another player', k => owner(k) >= 0 && owner(k) !== owner(a));
     }
-    lifted.add(a.id).add(b.id); sync(); await sleep(700);
+    lifted.add(a.id).add(b.id); sync(); await sleep(1600);
     log(`${me.name} swaps cards between ${P[owner(a)].name} and ${P[owner(b)].name}`);
-    swapCards(a, b); await sleep(500); lifted.clear(); sync();
+    swapCards(a, b); await sleep(1100); lifted.clear(); sync();
   }
 }
 async function snap(p, c) {
   const me = P[p], o = owner(c), top = discard[discard.length - 1];
-  shown.add(c.id); lifted.add(c.id); sync(); await sleep(800);
+  shown.add(c.id); lifted.add(c.id); sync(); await sleep(1400);
   shown.delete(c.id); lifted.delete(c.id);
   if (c.r !== top.r) {
     const n = o === p ? 1 : 2;
@@ -251,6 +266,15 @@ async function botSnaps() {
   }
 }
 
+// Holds the game before a bot picks up. The clock stops while you're snapping.
+async function gap() {
+  say(''); setSnap(discard.length > 0);
+  for (let t = 0; t < BOT_PAUSE || armed || snapBusy;) {
+    await sleep(100);
+    if (!armed && !snapBusy) t += 100;
+  }
+}
+
 // ---------- turns ----------
 async function takeTurn(p) {
   const me = P[p], top = discard[discard.length - 1];
@@ -258,10 +282,14 @@ async function takeTurn(p) {
   $('who').className = me.bot ? '' : 'mine';
   let fromPile, target = null;
   if (me.bot) {
-    await sleep(600);
+    await gap();
+    await botSnaps();
+    setSnap(false);
     me.known.forEach(id => { if (Math.random() < me.lvl.forget) me.known.delete(id); });
-    fromPile = !!top && value(top) <= me.lvl.take && cards(p).some(k => est(me, k) > value(top));
+    const up = discard[discard.length - 1];
+    fromPile = !!up && value(up) <= me.lvl.take && cards(p).some(k => est(me, k) > value(up));
   } else {
+    wantDutch = false; drawDutch(); $('dutch').hidden = caller !== null;
     setSnap(!!discard.length);
     const c = await pick('Click the deck or the discard pile', k => k === deck[deck.length - 1] || (cards(p).length && k === discard[discard.length - 1]) || (!deck.length && k === discard[discard.length - 1]));
     fromPile = discard.includes(c);
@@ -271,7 +299,7 @@ async function takeTurn(p) {
   if (!me.bot) setSnap(!fromPile && discard.length > 0);
   log(`${me.name} draws from the ${fromPile ? 'discard pile' : 'deck'}`);
   if (me.bot) {
-    await sleep(800);
+    await sleep(BOT_THINK);
     const worst = cards(p).sort((a, b) => est(me, b) - est(me, a))[0];
     if (worst && (fromPile || value(drawn) < est(me, worst))) target = worst;
   } else {
@@ -291,6 +319,7 @@ async function takeTurn(p) {
   log(`${me.name} discards ${out.r}`);
   await power(p, out);
   pending = true;
+  setSnap(true);
 }
 async function play(bots) {
   const n = bots.length + 1;
@@ -310,21 +339,20 @@ async function play(bots) {
   let left = Infinity;
   while (left > 0) {
     await takeTurn(turn);
-    const me = P[turn], next = P[(turn + 1) % n], mayCall = caller === null;
-    let choice;
-    // Wait for you after your own turn, before a bot picks up, and before the final reveal.
-    if (!me.bot || next.bot || left === 1) {
-      setSnap(true);
-      choice = await ask('Snap any matches, then carry on', me.bot ? ['Continue'] : mayCall ? ['End turn', 'Call Dutch'] : ['End turn']);
-      setSnap(false);
-      await botSnaps();
+    const me = P[turn], mayCall = caller === null;
+    if (!me.bot) {   // nothing left to do: end the turn after half a second
+      do await sleep(500); while (armed || snapBusy);
+      $('dutch').hidden = true;
     }
     if (!mayCall) left--;
-    else if (me.bot ? cards(turn).reduce((t, c) => t + est(me, c), 0) <= me.lvl.call : choice === 'Call Dutch') {
+    else if (me.bot ? cards(turn).reduce((t, c) => t + est(me, c), 0) <= me.lvl.call : wantDutch) {
       caller = turn; left = n - 1; log(`<b>${me.name} calls Dutch!</b>`); sync();
     }
     turn = (turn + 1) % n;
   }
+  await gap();   // last chance to snap before the reveal
+  await botSnaps();
+  setSnap(false);
   P.forEach((pl, p) => {
     cards(p).forEach(c => shown.add(c.id));
     pl.score = cards(p).reduce((s, c) => s + value(c), 0); pl.tag.textContent = `${pl.name}: ${pl.score}`;

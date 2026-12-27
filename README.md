@@ -13,6 +13,8 @@ Choices made where the rules didn't say:
 - Snapped queens and jacks use their power too.
 - Ties share the win. The deck is reshuffled from the discards when empty.
 
-Press Enter to end your turn. Snapping stays open until the next card is picked up.
+Space snaps, P pauses, and your turn ends by itself. Press Call Dutch before your last move. Snapping is open until the next card is picked up.
 
 Calling Dutch without the lowest hand (ties are safe) adds one penalty card to your score.
+
+Card faces: Byron Knoll’s public-domain Vector Playing Cards, SVGs from github.com/notpeter/Vector-Playing-Cards.
