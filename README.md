@@ -1,0 +1,14 @@
+# Dutch
+Unzip and open `index.html` in a desktop browser. No server or internet needed.
+
+Pick 2-5 bots and their difficulty on the main menu (`menu.js`); tune `LEVELS` in `game.js`. Space or the Snap button snaps.
+
+- `game.js`: rules, computer players, 3D table
+- `style.css`: the GUI
+- `make_textures.py`: regenerates `textures/` and `textures.js`
+
+Choices made where the rules didn't say:
+- A card drawn from the discard pile must be swapped in.
+- After snapping another player's card you give them one of yours (`GIVE_CARD_AFTER_SNAP`).
+- Snapped queens and jacks use their power too.
+- Ties share the win. The deck is reshuffled from the discards when empty.
