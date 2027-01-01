@@ -50,7 +50,7 @@ $('rules').addEventListener('close', () => {
 $('rules').addEventListener('click', e => {
   if (e.target === $('rules')) $('rules').close();
 });
-const TOP = 45, BOTTOM = 90;   // space kept for the header and your prompt bar
+const TOP = 64, BOTTOM = 124;   // space kept for the header and your prompt bar
 const viewH = () => innerHeight - TOP - BOTTOM;
 const lifted = new Set(), shown = new Set();
 
